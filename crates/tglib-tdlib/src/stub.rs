@@ -129,6 +129,14 @@ impl TelegramClient for TdlibAdapter {
         Err(unavailable())
     }
 
+    async fn get_message(
+        &self,
+        _chat_id: TelegramChatId,
+        _message_id: TelegramMessageId,
+    ) -> Result<TelegramMessage, TelegramError> {
+        Err(unavailable())
+    }
+
     async fn send_message(
         &self,
         _request: SendMessageRequest,

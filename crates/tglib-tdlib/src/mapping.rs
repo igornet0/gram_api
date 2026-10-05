@@ -7,6 +7,7 @@ use serde_json::Value;
 use tglib_client::TelegramChat;
 use tglib_core::{
     mask_phone, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId, TelegramMessageId,
+    TelegramReplyTo,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +151,7 @@ pub struct IncomingMessage {
     pub content_kind: String,
     pub is_outgoing: bool,
     pub timestamp: chrono::DateTime<Utc>,
+    pub reply_to: Option<TelegramReplyTo>,
 }
 
 pub fn message_from_tdlib(message: &Value) -> Option<IncomingMessage> {
@@ -186,6 +188,46 @@ pub fn message_from_tdlib(message: &Value) -> Option<IncomingMessage> {
         content_kind,
         is_outgoing,
         timestamp: ts,
+        reply_to: reply_to_from_tdlib(message, chat_id),
+    })
+}
+
+/// `messageReplyToMessage` (TDLib ≥ 1.8.14) or legacy `reply_to_message_id`.
+/// Replies to stories and replies whose target is unknown (`message_id == 0`)
+/// map to `None`.
+fn reply_to_from_tdlib(message: &Value, own_chat_id: i64) -> Option<TelegramReplyTo> {
+    let (chat_id, message_id, quote) = match message.get("reply_to") {
+        Some(reply) if json_type(reply) == "messageReplyToMessage" => (
+            reply.get("chat_id").and_then(Value::as_i64).unwrap_or(0),
+            reply.get("message_id").and_then(Value::as_i64).unwrap_or(0),
+            reply
+                .get("quote")
+                .and_then(|q| q.get("text"))
+                .and_then(|t| t.get("text"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        ),
+        Some(_) => return None,
+        None => (
+            message
+                .get("reply_in_chat_id")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+            message
+                .get("reply_to_message_id")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+            None,
+        ),
+    };
+    if message_id == 0 {
+        return None;
+    }
+    Some(TelegramReplyTo {
+        chat_id: TelegramChatId(if chat_id == 0 { own_chat_id } else { chat_id }),
+        message_id: TelegramMessageId(message_id),
+        quote,
     })
 }
 
@@ -468,6 +510,85 @@ mod tests {
         }))
         .expect("title");
         assert_eq!(title.title, "Renamed");
+    }
+
+    #[test]
+    fn maps_reply_to_message_with_quote() {
+        let update = json!({
+            "@type": "updateNewMessage",
+            "message": {
+                "id": 300,
+                "chat_id": 42,
+                "date": 1_700_000_000,
+                "reply_to": {
+                    "@type": "messageReplyToMessage",
+                    "chat_id": 42,
+                    "message_id": 200,
+                    "quote": {
+                        "@type": "textQuote",
+                        "text": {"@type": "formattedText", "text": "важный кусок"},
+                        "position": 0,
+                        "is_manual": true
+                    }
+                },
+                "content": {
+                    "@type": "messageText",
+                    "text": {"@type": "formattedText", "text": "@ai проанализируй"}
+                }
+            }
+        });
+        let msg = parse_new_message_update(&update).expect("mapped");
+        let reply = msg.reply_to.expect("reply_to");
+        assert_eq!(reply.chat_id.0, 42);
+        assert_eq!(reply.message_id.0, 200);
+        assert_eq!(reply.quote.as_deref(), Some("важный кусок"));
+    }
+
+    #[test]
+    fn maps_reply_to_zero_chat_and_legacy_fields() {
+        let modern = message_from_tdlib(&json!({
+            "id": 2, "chat_id": 7, "date": 1_700_000_000,
+            "reply_to": {"@type": "messageReplyToMessage", "chat_id": 0, "message_id": 1},
+            "content": {"@type": "messageText", "text": {"text": "x"}}
+        }))
+        .expect("mapped");
+        let reply = modern.reply_to.expect("reply_to");
+        assert_eq!(reply.chat_id.0, 7);
+        assert!(reply.quote.is_none());
+
+        let legacy = message_from_tdlib(&json!({
+            "id": 2, "chat_id": 7, "date": 1_700_000_000,
+            "reply_in_chat_id": 7, "reply_to_message_id": 1,
+            "content": {"@type": "messageText", "text": {"text": "x"}}
+        }))
+        .expect("mapped");
+        assert_eq!(legacy.reply_to.map(|r| r.message_id.0), Some(1));
+    }
+
+    #[test]
+    fn ignores_story_and_unknown_replies() {
+        let story = message_from_tdlib(&json!({
+            "id": 2, "chat_id": 7, "date": 1_700_000_000,
+            "reply_to": {"@type": "messageReplyToStory", "story_id": 5},
+            "content": {"@type": "messageText", "text": {"text": "x"}}
+        }))
+        .expect("mapped");
+        assert!(story.reply_to.is_none());
+
+        let unknown = message_from_tdlib(&json!({
+            "id": 2, "chat_id": 7, "date": 1_700_000_000,
+            "reply_to": {"@type": "messageReplyToMessage", "chat_id": 0, "message_id": 0},
+            "content": {"@type": "messageText", "text": {"text": "x"}}
+        }))
+        .expect("mapped");
+        assert!(unknown.reply_to.is_none());
+
+        let plain = message_from_tdlib(&json!({
+            "id": 2, "chat_id": 7, "date": 1_700_000_000,
+            "content": {"@type": "messageText", "text": {"text": "x"}}
+        }))
+        .expect("mapped");
+        assert!(plain.reply_to.is_none());
     }
 
     #[test]

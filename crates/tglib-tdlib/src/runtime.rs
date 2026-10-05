@@ -213,6 +213,7 @@ impl TdlibRuntime {
                 text: msg.text,
                 is_outgoing: msg.is_outgoing,
                 timestamp: msg.timestamp,
+                reply_to: msg.reply_to,
             });
             return;
         }

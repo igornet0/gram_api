@@ -17,7 +17,7 @@ use tokio::sync::broadcast;
 
 use tglib_core::{
     TelegramAccountId, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId,
-    TelegramError, TelegramMessageId,
+    TelegramError, TelegramMessageId, TelegramReplyTo,
 };
 
 /// Updates produced by a client. `account_id` is attached by EventRouter, not here.
@@ -38,6 +38,7 @@ pub enum TelegramClientUpdate {
         #[allow(dead_code)]
         is_outgoing: bool,
         timestamp: chrono::DateTime<chrono::Utc>,
+        reply_to: Option<TelegramReplyTo>,
     },
     MessageEdited {
         chat_id: TelegramChatId,
@@ -87,6 +88,12 @@ pub trait TelegramClient: Send + Sync {
         &self,
         request: GetMessagesRequest,
     ) -> Result<Vec<TelegramMessage>, TelegramError>;
+    /// Fetch one message by id (e.g. the target of a reply).
+    async fn get_message(
+        &self,
+        chat_id: TelegramChatId,
+        message_id: TelegramMessageId,
+    ) -> Result<TelegramMessage, TelegramError>;
     async fn send_message(
         &self,
         request: SendMessageRequest,

@@ -475,15 +475,26 @@ impl TelegramClient for TdlibAdapter {
         Ok(messages
             .iter()
             .filter_map(message_from_tdlib)
-            .map(|m| TelegramMessage {
-                chat_id: m.chat_id,
-                message_id: m.message_id,
-                sender_id: m.sender_id.map(TelegramUserId),
-                text: m.text,
-                content_kind: m.content_kind,
-                timestamp: m.timestamp,
-            })
+            .map(to_telegram_message)
             .collect())
+    }
+
+    async fn get_message(
+        &self,
+        chat_id: TelegramChatId,
+        message_id: TelegramMessageId,
+    ) -> Result<TelegramMessage, TelegramError> {
+        let runtime = self.runtime()?;
+        let message = runtime
+            .request(json!({
+                "@type": "getMessage",
+                "chat_id": chat_id.0,
+                "message_id": message_id.0
+            }))
+            .await?;
+        message_from_tdlib(&message)
+            .map(to_telegram_message)
+            .ok_or_else(|| TelegramError::InvalidRequest(format!("message {message_id} not found")))
     }
 
     async fn send_message(
@@ -723,5 +734,16 @@ impl TelegramClientFactory for TdlibClientFactory {
                 use_test_dc: self.credentials.use_test_dc,
             },
         ))
+    }
+}
+
+fn to_telegram_message(m: crate::mapping::IncomingMessage) -> TelegramMessage {
+    TelegramMessage {
+        chat_id: m.chat_id,
+        message_id: m.message_id,
+        sender_id: m.sender_id.map(TelegramUserId),
+        text: m.text,
+        content_kind: m.content_kind,
+        timestamp: m.timestamp,
     }
 }

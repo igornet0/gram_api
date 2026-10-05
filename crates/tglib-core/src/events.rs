@@ -15,6 +15,20 @@ pub struct TelegramMessageReceived {
     #[serde(default)]
     pub is_outgoing: bool,
     pub timestamp: DateTime<Utc>,
+    /// Set when the message is a reply to another message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<TelegramReplyTo>,
+}
+
+/// Pointer to the message being replied to (TDLib `messageReplyToMessage`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelegramReplyTo {
+    /// Chat of the replied message; differs from the reply's chat for cross-chat replies.
+    pub chat_id: TelegramChatId,
+    pub message_id: TelegramMessageId,
+    /// Fragment the user explicitly quoted, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
 }
 
 impl TelegramMessageReceived {

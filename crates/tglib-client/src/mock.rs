@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 
 use tglib_core::{
     mask_phone, TelegramAccountId, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId,
-    TelegramError, TelegramMessageId, TelegramUserId,
+    TelegramError, TelegramMessageId, TelegramReplyTo, TelegramUserId,
 };
 
 use crate::{
@@ -159,7 +159,39 @@ impl MockTelegramClient {
             text,
             is_outgoing,
             timestamp,
+            reply_to: None,
         });
+    }
+
+    /// Inject an incoming reply. The replied-to message must already be stored
+    /// (see [`Self::store_message`]) for `get_message` to resolve it.
+    pub async fn inject_reply(
+        &self,
+        chat_id: TelegramChatId,
+        message_id: TelegramMessageId,
+        text: impl Into<String>,
+        sender_id: Option<i64>,
+        reply_to: TelegramReplyTo,
+    ) {
+        self.emit(TelegramClientUpdate::MessageReceived {
+            chat_id,
+            message_id,
+            sender_id,
+            text: Some(text.into()),
+            is_outgoing: false,
+            timestamp: Utc::now(),
+            reply_to: Some(reply_to),
+        });
+    }
+
+    /// Seed chat history without emitting an update.
+    pub fn store_message(&self, message: TelegramMessage) {
+        self.inner
+            .write()
+            .messages
+            .entry(message.chat_id.0)
+            .or_default()
+            .push(message);
     }
 
     pub async fn force_error(&self, message: impl Into<String>) {
@@ -437,6 +469,20 @@ impl TelegramClient for MockTelegramClient {
         Ok(messages)
     }
 
+    async fn get_message(
+        &self,
+        chat_id: TelegramChatId,
+        message_id: TelegramMessageId,
+    ) -> Result<TelegramMessage, TelegramError> {
+        self.require_ready()?;
+        self.inner
+            .read()
+            .messages
+            .get(&chat_id.0)
+            .and_then(|msgs| msgs.iter().find(|m| m.message_id == message_id).cloned())
+            .ok_or_else(|| TelegramError::InvalidRequest(format!("message {message_id} not found")))
+    }
+
     async fn send_message(
         &self,
         request: SendMessageRequest,
@@ -477,6 +523,7 @@ impl TelegramClient for MockTelegramClient {
             text: Some(text),
             is_outgoing: true,
             timestamp: Utc::now(),
+            reply_to: None,
         });
         Ok(id)
     }
@@ -681,6 +728,7 @@ impl MockTelegramClient {
             text,
             is_outgoing: true,
             timestamp: Utc::now(),
+            reply_to: None,
         });
         Ok(id)
     }
