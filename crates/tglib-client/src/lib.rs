@@ -17,7 +17,7 @@ use tokio::sync::broadcast;
 
 use tglib_core::{
     TelegramAccountId, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId,
-    TelegramError, TelegramMessageId, TelegramReplyTo,
+    TelegramError, TelegramMessageId, TelegramReplyTo, TelegramUserId,
 };
 
 /// Updates produced by a client. `account_id` is attached by EventRouter, not here.
@@ -88,6 +88,12 @@ pub trait TelegramClient: Send + Sync {
         &self,
         request: GetMessagesRequest,
     ) -> Result<Vec<TelegramMessage>, TelegramError>;
+    async fn get_user(&self, user_id: TelegramUserId) -> Result<TelegramUser, TelegramError>;
+    /// Members of a group/supergroup, or both sides of a private chat.
+    async fn get_chat_members(
+        &self,
+        request: GetChatMembersRequest,
+    ) -> Result<ChatMembersResponse, TelegramError>;
     /// Fetch one message by id (e.g. the target of a reply).
     async fn get_message(
         &self,

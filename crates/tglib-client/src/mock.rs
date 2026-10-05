@@ -18,6 +18,7 @@ use crate::{
     DeleteMessagesRequest, DownloadFileRequest, DownloadedFile, EditMessageRequest,
     ForwardMessagesRequest, GetMessagesRequest, JoinPublicChatRequest, ListChatsRequest,
     ListChatsResponse, RegisterUserRequest, SearchChatsRequest, SendDocumentRequest,
+    ChatMembersResponse, GetChatMembersRequest, TelegramChatMember, TelegramUser,
     SendMessageRequest, SendPhotoRequest, TelegramChat, TelegramClient, TelegramClientFactory,
     TelegramClientUpdate, TelegramMessage,
 };
@@ -30,6 +31,7 @@ pub struct RecordedSend {
     pub chat_id: TelegramChatId,
     pub text: String,
     pub message_id: TelegramMessageId,
+    pub reply_to_message_id: Option<TelegramMessageId>,
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +51,8 @@ struct MockInner {
     require_registration: bool,
     chats: Vec<TelegramChat>,
     messages: HashMap<i64, Vec<TelegramMessage>>,
+    users: HashMap<i64, TelegramUser>,
+    members: HashMap<i64, Vec<TelegramChatMember>>,
     sent: Vec<RecordedSend>,
     media: Vec<RecordedMediaSend>,
     forwarded: Vec<ForwardMessagesRequest>,
@@ -78,6 +82,8 @@ impl MockTelegramClient {
                 require_registration: false,
                 chats: Vec::new(),
                 messages: HashMap::new(),
+                users: HashMap::new(),
+                members: HashMap::new(),
                 sent: Vec::new(),
                 media: Vec::new(),
                 forwarded: Vec::new(),
@@ -126,6 +132,19 @@ impl MockTelegramClient {
             .push(message);
     }
 
+    pub fn seed_user(&self, user: TelegramUser) {
+        self.inner.write().users.insert(user.id.0, user);
+    }
+
+    /// Seed a chat member list; members are also registered as known users.
+    pub fn seed_chat_members(&self, chat_id: TelegramChatId, members: Vec<TelegramChatMember>) {
+        let mut inner = self.inner.write();
+        for m in &members {
+            inner.users.insert(m.user.id.0, m.user.clone());
+        }
+        inner.members.insert(chat_id.0, members);
+    }
+
     pub fn emit(&self, update: TelegramClientUpdate) {
         let _ = self.events.send(update);
     }
@@ -163,8 +182,8 @@ impl MockTelegramClient {
         });
     }
 
-    /// Inject an incoming reply. The replied-to message must already be stored
-    /// (see [`Self::store_message`]) for `get_message` to resolve it.
+    /// Inject an incoming reply. The replied-to message must already be seeded
+    /// (see [`Self::seed_message`]) for `get_message` to resolve it.
     pub async fn inject_reply(
         &self,
         chat_id: TelegramChatId,
@@ -182,16 +201,6 @@ impl MockTelegramClient {
             timestamp: Utc::now(),
             reply_to: Some(reply_to),
         });
-    }
-
-    /// Seed chat history without emitting an update.
-    pub fn store_message(&self, message: TelegramMessage) {
-        self.inner
-            .write()
-            .messages
-            .entry(message.chat_id.0)
-            .or_default()
-            .push(message);
     }
 
     pub async fn force_error(&self, message: impl Into<String>) {
@@ -469,6 +478,46 @@ impl TelegramClient for MockTelegramClient {
         Ok(messages)
     }
 
+    async fn get_user(&self, user_id: TelegramUserId) -> Result<TelegramUser, TelegramError> {
+        self.require_ready()?;
+        let inner = self.inner.read();
+        if let Some(user) = inner.users.get(&user_id.0) {
+            return Ok(user.clone());
+        }
+        if inner.profile.telegram_user_id == Some(user_id.0) {
+            return Ok(TelegramUser {
+                id: user_id,
+                first_name: inner.profile.display_name.clone().unwrap_or_default(),
+                last_name: None,
+                username: inner.profile.username.clone(),
+                is_bot: false,
+            });
+        }
+        Err(TelegramError::InvalidRequest(format!("user {} not found", user_id.0)))
+    }
+
+    async fn get_chat_members(
+        &self,
+        request: GetChatMembersRequest,
+    ) -> Result<ChatMembersResponse, TelegramError> {
+        self.require_ready()?;
+        let mut members = self
+            .inner
+            .read()
+            .members
+            .get(&request.chat_id.0)
+            .cloned()
+            .ok_or_else(|| {
+                TelegramError::InvalidRequest(format!("chat {} has no member list", request.chat_id))
+            })?;
+        let total_count = members.len() as u32;
+        members.truncate(request.limit.unwrap_or(200) as usize);
+        Ok(ChatMembersResponse {
+            total_count,
+            members,
+        })
+    }
+
     async fn get_message(
         &self,
         chat_id: TelegramChatId,
@@ -501,6 +550,7 @@ impl TelegramClient for MockTelegramClient {
                 chat_id: request.chat_id,
                 text: text.clone(),
                 message_id: id,
+                reply_to_message_id: request.reply_to_message_id,
             });
             inner
                 .messages
@@ -782,6 +832,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn members_users_and_reply_send() {
+        let client = ready_client().await;
+        let chat = TelegramChatId(-500);
+        let user = |id: i64, name: &str, username: Option<&str>| TelegramUser {
+            id: TelegramUserId(id),
+            first_name: name.into(),
+            last_name: None,
+            username: username.map(str::to_string),
+            is_bot: false,
+        };
+        client.seed_chat_members(
+            chat,
+            vec![
+                TelegramChatMember { user: user(1, "Ann", Some("ann")), status: "creator".into() },
+                TelegramChatMember { user: user(2, "Bob", None), status: "member".into() },
+            ],
+        );
+        let all = client
+            .get_chat_members(GetChatMembersRequest { chat_id: chat, limit: None })
+            .await
+            .unwrap();
+        assert_eq!(all.total_count, 2);
+        assert_eq!(all.members[0].user.mention().as_deref(), Some("@ann"));
+        let limited = client
+            .get_chat_members(GetChatMembersRequest { chat_id: chat, limit: Some(1) })
+            .await
+            .unwrap();
+        assert_eq!((limited.total_count, limited.members.len()), (2, 1));
+        assert!(client
+            .get_chat_members(GetChatMembersRequest { chat_id: TelegramChatId(1), limit: None })
+            .await
+            .is_err());
+
+        assert_eq!(client.get_user(TelegramUserId(2)).await.unwrap().display_name(), "Bob");
+        assert!(client.get_user(TelegramUserId(404)).await.is_err());
+
+        client
+            .send_message(SendMessageRequest {
+                chat_id: chat,
+                text: "reply".into(),
+                parse_mode: crate::ParseMode::Plain,
+                reply_to_message_id: Some(TelegramMessageId(77)),
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            client.recorded_sends()[0].reply_to_message_id,
+            Some(TelegramMessageId(77))
+        );
+    }
+
+    #[tokio::test]
     async fn register_user_after_code() {
         let client = MockTelegramClient::new(TelegramAccountId::new(), temp_root());
         client.set_require_registration(true);
@@ -862,6 +964,7 @@ mod tests {
                 chat_id: chat,
                 text: "one".into(),
                 parse_mode: crate::ParseMode::Plain,
+                reply_to_message_id: None,
             })
             .await
             .unwrap();

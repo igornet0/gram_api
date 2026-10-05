@@ -12,7 +12,8 @@ use tglib_client::{
     EditMessageRequest, ForwardMessagesRequest, GetMessagesRequest, JoinPublicChatRequest,
     ListChatsRequest, ListChatsResponse, ParseMode, RegisterUserRequest, SearchChatsRequest,
     SendDocumentRequest, SendMessageRequest, SendPhotoRequest, TelegramChat, TelegramClient,
-    TelegramClientFactory, TelegramClientUpdate, TelegramMessage,
+    TelegramClientFactory, TelegramClientUpdate, TelegramMessage, ChatMembersResponse,
+    GetChatMembersRequest, TelegramChatMember, TelegramUser,
 };
 use tglib_core::{
     TelegramAccountId, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId,
@@ -20,7 +21,10 @@ use tglib_core::{
 };
 
 use crate::config::TdlibCredentials;
-use crate::mapping::{chat_from_tdlib, message_from_tdlib, profile_from_user};
+use crate::mapping::{
+    chat_from_tdlib, chat_member_from_tdlib, chat_membership, message_from_tdlib,
+    profile_from_user, user_from_tdlib, ChatMembership,
+};
 use crate::runtime::TdlibRuntime;
 
 pub struct TdlibAdapter {
@@ -479,6 +483,109 @@ impl TelegramClient for TdlibAdapter {
             .collect())
     }
 
+    async fn get_user(&self, user_id: TelegramUserId) -> Result<TelegramUser, TelegramError> {
+        let runtime = self.runtime()?;
+        let user = runtime
+            .request(json!({ "@type": "getUser", "user_id": user_id.0 }))
+            .await?;
+        user_from_tdlib(&user)
+            .ok_or_else(|| TelegramError::InvalidRequest(format!("user {} not found", user_id.0)))
+    }
+
+    async fn get_chat_members(
+        &self,
+        request: GetChatMembersRequest,
+    ) -> Result<ChatMembersResponse, TelegramError> {
+        let runtime = self.runtime()?;
+        let limit = request.limit.unwrap_or(200).clamp(1, 1000) as usize;
+        let chat = runtime
+            .request(json!({ "@type": "getChat", "chat_id": request.chat_id.0 }))
+            .await?;
+        let (total_count, raw): (u32, Vec<(i64, String)>) = match chat_membership(&chat) {
+            ChatMembership::Private { user_id } => {
+                let me = runtime.request(json!({ "@type": "getMe" })).await?;
+                let mut ids = Vec::new();
+                if let Some(me_id) = me.get("id").and_then(Value::as_i64) {
+                    ids.push((me_id, "member".to_string()));
+                }
+                if ids.iter().all(|(id, _)| *id != user_id) {
+                    ids.push((user_id, "member".to_string()));
+                }
+                (ids.len() as u32, ids)
+            }
+            ChatMembership::BasicGroup { basic_group_id } => {
+                let info = runtime
+                    .request(json!({
+                        "@type": "getBasicGroupFullInfo",
+                        "basic_group_id": basic_group_id
+                    }))
+                    .await?;
+                let members: Vec<_> = info
+                    .get("members")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(chat_member_from_tdlib).collect())
+                    .unwrap_or_default();
+                (members.len() as u32, members)
+            }
+            ChatMembership::Supergroup { supergroup_id } => {
+                // getSupergroupMembers pages by at most 200.
+                let mut members = Vec::new();
+                let mut total = 0u32;
+                while members.len() < limit {
+                    let page = runtime
+                        .request(json!({
+                            "@type": "getSupergroupMembers",
+                            "supergroup_id": supergroup_id,
+                            "filter": { "@type": "supergroupMembersFilterRecent" },
+                            "offset": members.len(),
+                            "limit": (limit - members.len()).min(200)
+                        }))
+                        .await?;
+                    total = page
+                        .get("total_count")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0) as u32;
+                    let batch: Vec<_> = page
+                        .get("members")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().filter_map(chat_member_from_tdlib).collect())
+                        .unwrap_or_default();
+                    if batch.is_empty() {
+                        break;
+                    }
+                    members.extend(batch);
+                    if members.len() as u32 >= total {
+                        break;
+                    }
+                }
+                (total.max(members.len() as u32), members)
+            }
+            ChatMembership::Unknown => {
+                return Err(TelegramError::InvalidRequest(format!(
+                    "chat {} has no member list",
+                    request.chat_id
+                )));
+            }
+        };
+        let mut members = Vec::with_capacity(raw.len().min(limit));
+        for (user_id, status) in raw.into_iter().take(limit) {
+            match runtime
+                .request(json!({ "@type": "getUser", "user_id": user_id }))
+                .await
+                .ok()
+                .as_ref()
+                .and_then(user_from_tdlib)
+            {
+                Some(user) => members.push(TelegramChatMember { user, status }),
+                None => tracing::debug!(user_id, "telegram.tdlib.member_user_unavailable"),
+            }
+        }
+        Ok(ChatMembersResponse {
+            total_count,
+            members,
+        })
+    }
+
     async fn get_message(
         &self,
         chat_id: TelegramChatId,
@@ -504,16 +611,21 @@ impl TelegramClient for TdlibAdapter {
         let runtime = self.runtime()?;
         let formatted =
             Self::resolve_formatted_text(&runtime, &request.text, request.parse_mode).await;
-        let result = runtime
-            .request(json!({
-                "@type": "sendMessage",
-                "chat_id": request.chat_id.0,
-                "input_message_content": {
-                    "@type": "inputMessageText",
-                    "text": formatted
-                }
-            }))
-            .await?;
+        let mut body = json!({
+            "@type": "sendMessage",
+            "chat_id": request.chat_id.0,
+            "input_message_content": {
+                "@type": "inputMessageText",
+                "text": formatted
+            }
+        });
+        if let Some(reply_to) = request.reply_to_message_id {
+            body["reply_to"] = json!({
+                "@type": "inputMessageReplyToMessage",
+                "message_id": reply_to.0
+            });
+        }
+        let result = runtime.request(body).await?;
         Self::message_id(&result)
     }
 

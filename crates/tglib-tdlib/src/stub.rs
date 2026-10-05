@@ -12,11 +12,12 @@ use tglib_client::{
     ForwardMessagesRequest, GetMessagesRequest, JoinPublicChatRequest, ListChatsRequest,
     ListChatsResponse, RegisterUserRequest, SearchChatsRequest, SendDocumentRequest,
     SendMessageRequest, SendPhotoRequest, TelegramChat, TelegramClient, TelegramClientFactory,
-    TelegramClientUpdate, TelegramMessage,
+    TelegramClientUpdate, TelegramMessage, ChatMembersResponse, GetChatMembersRequest,
+    TelegramUser,
 };
 use tglib_core::{
     TelegramAccountId, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId,
-    TelegramError, TelegramMessageId,
+    TelegramError, TelegramMessageId, TelegramUserId,
 };
 
 const EVENT_CAPACITY: usize = 32;
@@ -126,6 +127,17 @@ impl TelegramClient for TdlibAdapter {
         &self,
         _request: GetMessagesRequest,
     ) -> Result<Vec<TelegramMessage>, TelegramError> {
+        Err(unavailable())
+    }
+
+    async fn get_user(&self, _user_id: TelegramUserId) -> Result<TelegramUser, TelegramError> {
+        Err(unavailable())
+    }
+
+    async fn get_chat_members(
+        &self,
+        _request: GetChatMembersRequest,
+    ) -> Result<ChatMembersResponse, TelegramError> {
         Err(unavailable())
     }
 

@@ -4,10 +4,10 @@
 use chrono::{TimeZone, Utc};
 use serde_json::Value;
 
-use tglib_client::TelegramChat;
+use tglib_client::{TelegramChat, TelegramUser};
 use tglib_core::{
     mask_phone, TelegramAccountProfile, TelegramAccountStatus, TelegramChatId, TelegramMessageId,
-    TelegramReplyTo,
+    TelegramReplyTo, TelegramUserId,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,19 +65,7 @@ pub fn profile_from_user(user: &Value) -> TelegramAccountProfile {
     let first = user.get("first_name").and_then(Value::as_str).unwrap_or("");
     let last = user.get("last_name").and_then(Value::as_str).unwrap_or("");
     let display = format!("{first} {last}").trim().to_string();
-    let username = user
-        .get("username")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            user.get("usernames")
-                .and_then(|u| u.get("active_usernames"))
-                .and_then(Value::as_array)
-                .and_then(|a| a.first())
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        });
+    let username = username_from_user(user);
     let phone_masked = user
         .get("phone_number")
         .and_then(Value::as_str)
@@ -93,6 +81,91 @@ pub fn profile_from_user(user: &Value) -> TelegramAccountProfile {
         },
         telegram_user_id: user.get("id").and_then(Value::as_i64),
     }
+}
+
+fn username_from_user(user: &Value) -> Option<String> {
+    user.get("username")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            user.get("usernames")
+                .and_then(|u| u.get("active_usernames"))
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+}
+
+pub fn user_from_tdlib(user: &Value) -> Option<TelegramUser> {
+    let id = user.get("id").and_then(Value::as_i64)?;
+    let last_name = user
+        .get("last_name")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    Some(TelegramUser {
+        id: TelegramUserId(id),
+        first_name: user
+            .get("first_name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        last_name,
+        username: username_from_user(user),
+        is_bot: user.get("type").map(json_type) == Some("userTypeBot"),
+    })
+}
+
+/// Chat shape needed to pick the right member-list call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatMembership {
+    /// Private or secret chat with one other user.
+    Private { user_id: i64 },
+    BasicGroup { basic_group_id: i64 },
+    Supergroup { supergroup_id: i64 },
+    Unknown,
+}
+
+pub fn chat_membership(chat: &Value) -> ChatMembership {
+    let Some(kind) = chat.get("type") else {
+        return ChatMembership::Unknown;
+    };
+    let id = |key: &str| kind.get(key).and_then(Value::as_i64);
+    match json_type(kind) {
+        "chatTypePrivate" | "chatTypeSecret" => id("user_id")
+            .map(|user_id| ChatMembership::Private { user_id })
+            .unwrap_or(ChatMembership::Unknown),
+        "chatTypeBasicGroup" => id("basic_group_id")
+            .map(|basic_group_id| ChatMembership::BasicGroup { basic_group_id })
+            .unwrap_or(ChatMembership::Unknown),
+        "chatTypeSupergroup" => id("supergroup_id")
+            .map(|supergroup_id| ChatMembership::Supergroup { supergroup_id })
+            .unwrap_or(ChatMembership::Unknown),
+        _ => ChatMembership::Unknown,
+    }
+}
+
+/// `(user_id, status)` for a TDLib `chatMember`; `None` for chats acting as members.
+pub fn chat_member_from_tdlib(member: &Value) -> Option<(i64, String)> {
+    let sender = member.get("member_id")?;
+    if json_type(sender) != "messageSenderUser" {
+        return None;
+    }
+    let user_id = sender.get("user_id").and_then(Value::as_i64)?;
+    let status = member
+        .get("status")
+        .map(|s| match json_type(s) {
+            "chatMemberStatusCreator" => "creator",
+            "chatMemberStatusAdministrator" => "administrator",
+            "chatMemberStatusRestricted" => "restricted",
+            "chatMemberStatusLeft" => "left",
+            "chatMemberStatusBanned" => "banned",
+            _ => "member",
+        })
+        .unwrap_or("member");
+    Some((user_id, status.to_string()))
 }
 
 pub fn chat_from_tdlib(chat: &Value) -> Option<TelegramChat> {
@@ -609,6 +682,75 @@ mod tests {
         });
         let msg = parse_new_message_update(&update).expect("mapped");
         assert!(msg.is_outgoing);
+    }
+
+    #[test]
+    fn maps_user_with_active_username_and_bot_flag() {
+        let user = user_from_tdlib(&json!({
+            "@type": "user",
+            "id": 55,
+            "first_name": "Анна",
+            "last_name": "",
+            "usernames": {"active_usernames": ["anna_k"], "disabled_usernames": []},
+            "type": {"@type": "userTypeRegular"}
+        }))
+        .expect("user");
+        assert_eq!(user.id.0, 55);
+        assert_eq!(user.last_name, None);
+        assert_eq!(user.username.as_deref(), Some("anna_k"));
+        assert!(!user.is_bot);
+        assert_eq!(user.display_name(), "Анна");
+        assert_eq!(user.mention().as_deref(), Some("@anna_k"));
+
+        let bot = user_from_tdlib(&json!({
+            "id": 56, "first_name": "", "type": {"@type": "userTypeBot"},
+            "usernames": {"active_usernames": ["helper_bot"]}
+        }))
+        .expect("bot");
+        assert!(bot.is_bot);
+        assert_eq!(bot.display_name(), "@helper_bot");
+    }
+
+    #[test]
+    fn maps_chat_membership_kinds() {
+        assert_eq!(
+            chat_membership(&json!({"type": {"@type": "chatTypePrivate", "user_id": 7}})),
+            ChatMembership::Private { user_id: 7 }
+        );
+        assert_eq!(
+            chat_membership(&json!({"type": {"@type": "chatTypeBasicGroup", "basic_group_id": 8}})),
+            ChatMembership::BasicGroup { basic_group_id: 8 }
+        );
+        assert_eq!(
+            chat_membership(&json!({"type": {"@type": "chatTypeSupergroup", "supergroup_id": 9, "is_channel": false}})),
+            ChatMembership::Supergroup { supergroup_id: 9 }
+        );
+        assert_eq!(chat_membership(&json!({})), ChatMembership::Unknown);
+    }
+
+    #[test]
+    fn maps_chat_member_status_and_skips_chat_senders() {
+        assert_eq!(
+            chat_member_from_tdlib(&json!({
+                "member_id": {"@type": "messageSenderUser", "user_id": 3},
+                "status": {"@type": "chatMemberStatusAdministrator"}
+            })),
+            Some((3, "administrator".into()))
+        );
+        assert_eq!(
+            chat_member_from_tdlib(&json!({
+                "member_id": {"@type": "messageSenderUser", "user_id": 4},
+                "status": {"@type": "chatMemberStatusMember"}
+            })),
+            Some((4, "member".into()))
+        );
+        assert_eq!(
+            chat_member_from_tdlib(&json!({
+                "member_id": {"@type": "messageSenderChat", "chat_id": -100},
+                "status": {"@type": "chatMemberStatusMember"}
+            })),
+            None
+        );
     }
 
     #[test]
