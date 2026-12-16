@@ -33,10 +33,17 @@ fn parses_cli_commands() {
     assert!(Cli::try_parse_from(["gram", "bot", "status", "demo"]).is_ok());
     assert!(Cli::try_parse_from(["gram", "start", "ui"]).is_ok());
     assert!(Cli::try_parse_from(["gram", "start", "ui", "--port", "9000"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "start", "ui", "--background"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "start", "ui", "-d"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "stop", "ui"]).is_ok());
     assert!(Cli::try_parse_from(["gram", "--data", "/tmp/gram-test", "status"]).is_ok());
     assert!(Cli::try_parse_from(["gram", "acc", "list"]).is_ok());
     assert!(Cli::try_parse_from(["gram", "acc", "login", "+79851234567"]).is_ok());
-    assert!(Cli::try_parse_from(["gram", "acc", "status", "79851234567"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "bot", "call", "demo", "getMe"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "bot", "me", "demo"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "bot", "send", "demo", "1", "hi"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "acc", "profile", "79851234567"]).is_ok());
+    assert!(Cli::try_parse_from(["gram", "acc", "chats", "79851234567"]).is_ok());
 }
 
 #[test]

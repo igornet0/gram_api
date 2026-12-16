@@ -19,3 +19,18 @@ target
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Build-time Telegram application secrets (api_hash)
+telegram.toml
+
+# gram-http background process
+build_http_tg/.gram-http.pid
+build_http_tg/gram-http.log
+
+# macOS DMG / pkg staging
+dist/
+
+# Cross-built Intel TDLib/OpenSSL (Apple Silicon host)
+deps/
+
+.DS_Store

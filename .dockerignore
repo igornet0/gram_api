@@ -1,0 +1,8 @@
+target
+dist
+.git
+**/.DS_Store
+build_http_tg/.gram-http.pid
+build_http_tg/gram-http.log
+**/mutants.out*/
+*.pdb

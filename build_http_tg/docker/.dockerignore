@@ -1,0 +1,5 @@
+# Tiny context dir for buildx; sources come from named build-contexts.
+*
+!.dockerignore
+!Dockerfile
+!pack-linux.sh

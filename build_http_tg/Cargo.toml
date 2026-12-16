@@ -1,0 +1,30 @@
+[package]
+name = "gram-http"
+version = "0.1.1"
+edition = "2021"
+authors = ["igronet0"]
+description = "Standalone HTTP server for gram_api (UI + OpenAPI sandbox)"
+publish = false
+
+[[bin]]
+name = "gram-http"
+path = "src/main.rs"
+
+[dependencies]
+gram_api = { path = "..", features = ["cli", "accounts"] }
+axum = { version = "0.7", features = ["json"] }
+tokio = { version = "1", features = ["full"] }
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tower-http = { version = "0.5", features = ["trace", "cors"] }
+
+[build-dependencies]
+toml = "0.8"
+serde = { version = "1.0", features = ["derive"] }

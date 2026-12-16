@@ -19,4 +19,12 @@ pub enum TelegramError {
     /// JSON decode error.
     #[error("Decode error: {0}")]
     Decode(#[from] serde_json::Error),
+
+    /// Invalid method name or request parameters.
+    #[error("Invalid request: {0}")]
+    Invalid(String),
+
+    /// Local file / IO error (multipart uploads).
+    #[error("IO error: {0}")]
+    Io(String),
 }

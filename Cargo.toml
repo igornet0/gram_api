@@ -1,6 +1,6 @@
 [package]
 name = "gram_api"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 authors = ["igronet0"]
 description = "aiogram-like Telegram library for Rust: Bot API, optional User/TDLib accounts, gram CLI"
@@ -9,6 +9,9 @@ repository = "https://github.com/igornet0/gram_api"
 readme = "README.md"
 
 [workspace]
+members = ["build_http_tg"]
+default-members = ["."]
+resolver = "2"
 
 [lib]
 path = "src/lib.rs"
@@ -27,7 +30,7 @@ name = "account"
 required-features = ["accounts"]
 
 [dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["full"] }
@@ -52,8 +55,14 @@ default = ["cli"]
 cli = ["dep:clap", "dep:toml", "dep:dirs", "dep:rpassword", "dep:chrono", "dep:uuid", "dep:axum", "dep:tower-http"]
 # Bot + user accounts (links tdjson). gram acc requires this.
 accounts = ["dep:tglib", "tglib/native", "cli"]
+# Bake telegram.toml api_id/api_hash (XOR) + time_live expiry into `gram`.
+embedded-telegram = ["cli"]
 webhook = ["dep:axum"]
 fsm-redis = ["dep:redis"]
+
+[build-dependencies]
+toml = "0.8"
+serde = { version = "1.0", features = ["derive"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }

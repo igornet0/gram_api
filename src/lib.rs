@@ -21,6 +21,11 @@ pub mod control;
 #[cfg(feature = "cli")]
 pub mod server;
 
+#[cfg(feature = "embedded-telegram")]
+pub mod embedded;
+#[cfg(feature = "embedded-telegram")]
+pub mod expiry;
+
 #[cfg(feature = "accounts")]
 pub use account::{Account, AccountError, AccountManager, TdlibCredentials};
 pub use bot::Bot;

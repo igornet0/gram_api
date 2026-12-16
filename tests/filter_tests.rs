@@ -1,10 +1,10 @@
 //! Unit tests for filters (command, text, regex).
 
-use std::sync::Arc;
 use gram_api::core::{Chat, Message, Update, User};
 use gram_api::dispatcher::{Context, Filter};
 use gram_api::filters::{command, regex, text};
 use gram_api::Bot;
+use std::sync::Arc;
 
 fn make_ctx(msg_text: Option<&str>) -> Context {
     let user = User {
@@ -29,6 +29,7 @@ fn make_ctx(msg_text: Option<&str>) -> Context {
         date: 0,
         chat: chat.clone(),
         text: msg_text.map(str::to_string),
+        caption: None,
         reply_to_message: None,
         reply_markup: None,
     };

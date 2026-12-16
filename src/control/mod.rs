@@ -9,6 +9,8 @@ mod redact;
 
 #[cfg(feature = "accounts")]
 mod account_service;
+#[cfg(feature = "accounts")]
+mod keyword_watch;
 
 pub use bot_service::{BotRecord, BotService, BotStatus};
 pub use config::{GramConfig, UiConfig};
@@ -20,3 +22,5 @@ pub use redact::{mask_token, redact_secrets};
 pub use account_service::{
     AccountRecord, AccountService, AccountView, AuthPhase, LoginPrompts, LoginRequest, LoginResult,
 };
+#[cfg(feature = "accounts")]
+pub use keyword_watch::{KeywordWatchStore, WatchHit, WatchStatus};

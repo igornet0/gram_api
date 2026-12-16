@@ -69,6 +69,14 @@ impl GramPaths {
         self.root.join("ui")
     }
 
+    pub fn ui_pid_file(&self) -> PathBuf {
+        self.ui().join("ui.pid")
+    }
+
+    pub fn ui_log_file(&self) -> PathBuf {
+        self.logs().join("ui.log")
+    }
+
     /// Ensure directory tree exists with restrictive permissions on Unix.
     pub fn ensure(&self) -> Result<(), ControlError> {
         for dir in [

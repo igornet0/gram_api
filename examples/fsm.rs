@@ -2,9 +2,9 @@
 //!
 //! Run with: cargo run --example fsm -- <BOT_TOKEN>
 
+use gram_api::prelude::*;
 use serde_json::json;
 use std::env;
-use gram_api::prelude::*;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

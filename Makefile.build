@@ -1,0 +1,116 @@
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+TOML ?= $(ROOT)/telegram.toml
+BIN  := $(ROOT)/target/release/gram-http
+PID  := $(ROOT)/build_http_tg/.gram-http.pid
+LOG  := $(ROOT)/build_http_tg/gram-http.log
+HOST ?= 127.0.0.1
+PORT ?= 8788
+
+DIST ?= $(ROOT)/dist
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' $(ROOT)/Cargo.toml | head -1)
+TARGET_ARM64 := aarch64-apple-darwin
+TARGET_AMD64 := x86_64-apple-darwin
+BUNDLE_SCRIPT := $(ROOT)/build_http_tg/scripts/macos-bundle.sh
+TDLIB_AMD64_SCRIPT := $(ROOT)/build_http_tg/scripts/build-tdlib-macos-amd64.sh
+DOCKER_DIR := $(ROOT)/build_http_tg/docker
+TGLIB_DIR ?= $(abspath $(ROOT)/../tglib)
+# Cross-built Intel TDLib (Apple Silicon → x86_64). Prefer over Intel Homebrew.
+DEPS_MACOS_AMD64 ?= $(ROOT)/deps/macos-amd64
+TDLIB_LIB_DIR_ARM64 ?= $(if $(TDLIB_LIB_DIR),$(TDLIB_LIB_DIR),/opt/homebrew/opt/tdlib/lib)
+TDLIB_LIB_DIR_AMD64 ?= $(if $(TDLIB_LIB_DIR),$(TDLIB_LIB_DIR),$(if $(wildcard $(DEPS_MACOS_AMD64)/lib/libtdjson.dylib),$(DEPS_MACOS_AMD64)/lib,/usr/local/opt/tdlib/lib))
+
+.PHONY: build start stop status \
+	tdlib-macos-amd64 \
+	bundle-macos bundle-macos-arm64 bundle-macos-amd64 \
+	bundle-docker bundle-docker-amd64 bundle-docker-arm64
+
+build:
+	GRAM_TELEGRAM_TOML=$(TOML) cargo build --manifest-path $(ROOT)/Cargo.toml -p gram-http --release
+
+start: build
+	@if [ -f $(PID) ] && kill -0 $$(cat $(PID)) 2>/dev/null; then \
+		echo "gram-http already running (pid $$(cat $(PID)))"; \
+		exit 1; \
+	fi
+	nohup env RUST_LOG=$${RUST_LOG:-gram_http=info,tower_http=info,tglib=info,tglib_tdlib=info} \
+		$(BIN) --host $(HOST) --port $(PORT) > $(LOG) 2>&1 & echo $$! > $(PID)
+	@echo "started http://$(HOST):$(PORT)  (pid $$(cat $(PID)))"
+	@echo "docs    http://$(HOST):$(PORT)/docs"
+	@echo "sandbox http://$(HOST):$(PORT)/sandbox"
+	@echo "log     $(LOG)"
+
+stop:
+	@if [ ! -f $(PID) ]; then echo "gram-http is not running"; exit 1; fi
+	@kill $$(cat $(PID)) 2>/dev/null || true
+	@rm -f $(PID)
+	@echo "stopped"
+
+status:
+	curl -sf "http://$(HOST):$(PORT)/api/status" && echo || \
+		(echo "gram-http is not reachable at http://$(HOST):$(PORT)"; exit 1)
+
+bundle-macos: bundle-macos-arm64 bundle-macos-amd64
+
+bundle-macos-arm64:
+	@if [ ! -f "$(TDLIB_LIB_DIR_ARM64)/libtdjson.dylib" ]; then \
+		echo "libtdjson.dylib not found in $(TDLIB_LIB_DIR_ARM64)"; \
+		echo "Install: brew install tdlib openssl@3"; \
+		echo "Or set TDLIB_LIB_DIR=/path/to/tdlib/lib"; \
+		exit 1; \
+	fi
+	GRAM_TELEGRAM_TOML=$(TOML) TDLIB_LIB_DIR=$(TDLIB_LIB_DIR_ARM64) \
+		cargo build --release --target $(TARGET_ARM64) \
+		--manifest-path $(ROOT)/Cargo.toml --bin gram --features accounts,embedded-telegram
+	ARCH=arm64 \
+		BIN=$(ROOT)/target/$(TARGET_ARM64)/release/gram \
+		TDLIB_LIB_DIR=$(TDLIB_LIB_DIR_ARM64) \
+		VERSION=$(VERSION) ROOT=$(ROOT) DIST=$(DIST) \
+		bash $(BUNDLE_SCRIPT)
+
+# Cross-build OpenSSL + libtdjson for macOS Intel on Apple Silicon (~20–40 min).
+# Output: deps/macos-amd64/lib/libtdjson.dylib
+tdlib-macos-amd64:
+	bash $(TDLIB_AMD64_SCRIPT)
+
+bundle-macos-amd64:
+	@if [ ! -f "$(TDLIB_LIB_DIR_AMD64)/libtdjson.dylib" ]; then \
+		echo "x86_64 libtdjson.dylib not found in $(TDLIB_LIB_DIR_AMD64)"; \
+		echo ""; \
+		echo "On Apple Silicon, cross-build TDLib first:"; \
+		echo "  make -f Makefile.build tdlib-macos-amd64"; \
+		echo "  make -f Makefile.build bundle-macos-amd64"; \
+		echo ""; \
+		echo "Or point at an existing Intel dylib:"; \
+		echo "  TDLIB_LIB_DIR=/path/to/x86_64/tdlib/lib make -f Makefile.build bundle-macos-amd64"; \
+		echo ""; \
+		echo "Linux amd64 (Docker): make -f Makefile.build bundle-docker-amd64"; \
+		exit 1; \
+	fi
+	@archs=$$(lipo -archs "$(TDLIB_LIB_DIR_AMD64)/libtdjson.dylib" 2>/dev/null || true); \
+	case " $$archs " in \
+		*" x86_64 "*) ;; \
+		*) \
+			echo "TDLIB_LIB_DIR_AMD64=$(TDLIB_LIB_DIR_AMD64) is not x86_64 (got: $$archs)"; \
+			echo "Run: make -f Makefile.build tdlib-macos-amd64"; \
+			exit 1; \
+			;; \
+	esac
+	GRAM_TELEGRAM_TOML=$(TOML) TDLIB_LIB_DIR=$(TDLIB_LIB_DIR_AMD64) \
+		cargo build --release --target $(TARGET_AMD64) \
+		--manifest-path $(ROOT)/Cargo.toml --bin gram --features accounts,embedded-telegram
+	ARCH=amd64 \
+		BIN=$(ROOT)/target/$(TARGET_AMD64)/release/gram \
+		TDLIB_LIB_DIR=$(TDLIB_LIB_DIR_AMD64) \
+		VERSION=$(VERSION) ROOT=$(ROOT) DIST=$(DIST) \
+		bash $(BUNDLE_SCRIPT)
+
+# Linux bundles via Docker (works on Apple Silicon; amd64 via qemu/binfmt).
+# Requires sibling checkout: ../tglib
+# Output: dist/gram-<ver>-linux-<amd64|arm64>.tar.gz
+bundle-docker: bundle-docker-amd64 bundle-docker-arm64
+
+bundle-docker-amd64:
+	@$(ROOT)/build_http_tg/scripts/docker-bundle.sh amd64
+
+bundle-docker-arm64:
+	@$(ROOT)/build_http_tg/scripts/docker-bundle.sh arm64

@@ -1,0 +1,1475 @@
+openapi: 3.0.3
+info:
+  title: Gram HTTP API
+  description: |
+    Control-plane HTTP API for gram_api bots and user accounts.
+    This standalone binary always includes the accounts feature (TDLib).
+    Use `/docs` or `/sandbox` to try requests.
+  version: 0.1.0
+servers:
+  - url: /
+    description: This gram-http instance
+tags:
+  - name: status
+    description: Server and data-directory summary
+  - name: bots
+    description: Telegram Bot API registry
+  - name: accounts
+    description: Telegram user accounts (TDLib)
+paths:
+  /api/status:
+    get:
+      tags: [status]
+      summary: Process status
+      operationId: getStatus
+      responses:
+        "200":
+          description: Status payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+
+  /api/bots:
+    get:
+      tags: [bots]
+      summary: List registered bots
+      operationId: listBots
+      responses:
+        "200":
+          description: Bot list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bots]
+                properties:
+                  bots:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BotRecord"
+        "500":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [bots]
+      summary: Add a bot
+      operationId: addBot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddBotBody"
+      responses:
+        "200":
+          description: Created bot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bot:
+                    $ref: "#/components/schemas/BotRecord"
+        "400":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}:
+    delete:
+      tags: [bots]
+      summary: Remove a bot
+      operationId: removeBot
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/start:
+    post:
+      tags: [bots]
+      summary: Start a bot
+      operationId: startBot
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      responses:
+        "200":
+          description: Bot status after start
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    $ref: "#/components/schemas/BotStatus"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/stop:
+    post:
+      tags: [bots]
+      summary: Stop a bot
+      operationId: stopBot
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      responses:
+        "200":
+          description: Bot status after stop
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    $ref: "#/components/schemas/BotStatus"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/status:
+    get:
+      tags: [bots]
+      summary: Bot status
+      operationId: getBotStatus
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      responses:
+        "200":
+          description: Current bot status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    $ref: "#/components/schemas/BotStatus"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/call:
+    post:
+      tags: [bots]
+      summary: Call any Telegram Bot API method
+      description: "JSON proxy. `params` is the Bot API request body (omit or `{}` for methods like getMe)."
+      operationId: callBotMethod
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotCallBody"
+      responses:
+        "200":
+          description: Telegram result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/sendMessage:
+    post:
+      tags: [bots]
+      summary: sendMessage
+      operationId: botSendMessage
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotSendMessageBody"
+      responses:
+        "200":
+          description: Message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/editMessageText:
+    post:
+      tags: [bots]
+      summary: editMessageText
+      operationId: botEditMessageText
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Message or true
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/deleteMessage:
+    post:
+      tags: [bots]
+      summary: deleteMessage
+      operationId: botDeleteMessage
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotDeleteMessageBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/forwardMessage:
+    post:
+      tags: [bots]
+      summary: forwardMessage
+      operationId: botForwardMessage
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotForwardCopyBody"
+      responses:
+        "200":
+          description: Message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/copyMessage:
+    post:
+      tags: [bots]
+      summary: copyMessage
+      operationId: botCopyMessage
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotForwardCopyBody"
+      responses:
+        "200":
+          description: MessageId
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/sendPhoto:
+    post:
+      tags: [bots]
+      summary: sendPhoto
+      description: "`photo` may be a file_id, HTTP URL, or a local filesystem path (multipart upload)."
+      operationId: botSendPhoto
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotSendPhotoBody"
+      responses:
+        "200":
+          description: Message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/sendDocument:
+    post:
+      tags: [bots]
+      summary: sendDocument
+      description: "`document` may be a file_id, HTTP URL, or a local filesystem path."
+      operationId: botSendDocument
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotSendDocumentBody"
+      responses:
+        "200":
+          description: Message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/sendChatAction:
+    post:
+      tags: [bots]
+      summary: sendChatAction
+      operationId: botSendChatAction
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotChatActionBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/me:
+    get:
+      tags: [bots]
+      summary: getMe
+      operationId: botGetMe
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/chat/{chat_id}:
+    get:
+      tags: [bots]
+      summary: getChat
+      operationId: botGetChat
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200":
+          description: Chat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/bots/{name}/webhook:
+    get:
+      tags: [bots]
+      summary: getWebhookInfo
+      operationId: botGetWebhookInfo
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      responses:
+        "200":
+          description: WebhookInfo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotResult"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [bots]
+      summary: setWebhook
+      operationId: botSetWebhook
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotSetWebhookBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [bots]
+      summary: deleteWebhook
+      operationId: botDeleteWebhook
+      parameters:
+        - $ref: "#/components/parameters/BotName"
+        - name: drop_pending_updates
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts:
+    get:
+      tags: [accounts]
+      summary: List accounts
+      operationId: listAccounts
+      responses:
+        "200":
+          description: Account list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccountRecord"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/login:
+    post:
+      tags: [accounts]
+      summary: Start or continue account login
+      description: |
+        Multi-step login. First call with `phone`. If Telegram asks for a code
+        or 2FA password, repeat with the same `phone` plus `code` / `password`.
+      operationId: loginAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Login phase result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}:
+    get:
+      tags: [accounts]
+      summary: Account info
+      operationId: getAccount
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Account record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account:
+                    $ref: "#/components/schemas/AccountRecord"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [accounts]
+      summary: Remove a local account
+      operationId: removeAccount
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/start:
+    post:
+      tags: [accounts]
+      summary: Start an account client
+      operationId: startAccount
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Live account view
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    $ref: "#/components/schemas/AccountView"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/stop:
+    post:
+      tags: [accounts]
+      summary: Stop an account client
+      operationId: stopAccount
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/logout:
+    post:
+      tags: [accounts]
+      summary: Logout an account
+      operationId: logoutAccount
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/status:
+    get:
+      tags: [accounts]
+      summary: Account live status
+      operationId: getAccountStatus
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Live account view
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    $ref: "#/components/schemas/AccountView"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/send:
+    post:
+      tags: [accounts]
+      summary: Send a text message
+      operationId: accountSend
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountSendBody"
+      responses:
+        "200":
+          description: Sent message id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageIdResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/editMessage:
+    post:
+      tags: [accounts]
+      summary: Edit a text message
+      operationId: accountEditMessage
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountEditBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/deleteMessages:
+    post:
+      tags: [accounts]
+      summary: Delete messages
+      operationId: accountDeleteMessages
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountDeleteBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/forwardMessages:
+    post:
+      tags: [accounts]
+      summary: Forward messages
+      operationId: accountForwardMessages
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountForwardBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/sendPhoto:
+    post:
+      tags: [accounts]
+      summary: Send a photo from a local path
+      operationId: accountSendPhoto
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountMediaBody"
+      responses:
+        "200":
+          description: Sent message id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageIdResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/sendDocument:
+    post:
+      tags: [accounts]
+      summary: Send a document from a local path
+      operationId: accountSendDocument
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountMediaBody"
+      responses:
+        "200":
+          description: Sent message id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageIdResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/chats:
+    get:
+      tags: [accounts]
+      summary: List chats
+      operationId: accountListChats
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Chat list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chats:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TelegramChat"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/chats/search:
+    post:
+      tags: [accounts]
+      summary: Search chats
+      operationId: accountSearchChats
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountSearchBody"
+      responses:
+        "200":
+          description: Chat list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chats:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TelegramChat"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/chats/{chat_id}:
+    get:
+      tags: [accounts]
+      summary: Get a chat
+      operationId: accountGetChat
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200":
+          description: Chat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chat:
+                    $ref: "#/components/schemas/TelegramChat"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/chats/{chat_id}/messages:
+    get:
+      tags: [accounts]
+      summary: Get recent messages
+      operationId: accountGetMessages
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+        - $ref: "#/components/parameters/ChatId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TelegramMessage"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/profile:
+    get:
+      tags: [accounts]
+      summary: Account profile
+      operationId: accountProfile
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profile:
+                    $ref: "#/components/schemas/TelegramAccountProfile"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/join:
+    post:
+      tags: [accounts]
+      summary: Join a public chat
+      operationId: accountJoin
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+      responses:
+        "200":
+          description: Joined chat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chat:
+                    $ref: "#/components/schemas/TelegramChat"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/leave:
+    post:
+      tags: [accounts]
+      summary: Leave a chat
+      operationId: accountLeave
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountChatRef"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /api/accounts/{id}/download:
+    post:
+      tags: [accounts]
+      summary: Download a TDLib file by file_id
+      operationId: accountDownload
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [file_id]
+              properties:
+                file_id:
+                  type: integer
+                priority:
+                  type: integer
+      responses:
+        "200":
+          description: Downloaded file
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file:
+                    $ref: "#/components/schemas/DownloadedFile"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+
+components:
+  parameters:
+    BotName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+    AccountId:
+      name: id
+      in: path
+      required: true
+      description: Account key (usually a normalized phone number)
+      schema:
+        type: string
+    ChatId:
+      name: chat_id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Numeric chat id or @username
+      name: chat_id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Numeric chat id or @username
+  responses:
+    Ok:
+      description: Operation succeeded
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ok:
+                type: boolean
+                example: true
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    Status:
+      type: object
+      properties:
+        gram:
+          type: string
+          description: gram_api crate version
+        features:
+          type: object
+          properties:
+            accounts:
+              type: boolean
+            cli:
+              type: boolean
+        bots:
+          type: object
+          properties:
+            total:
+              type: integer
+            running:
+              type: integer
+            stopped:
+              type: integer
+        accounts:
+          type: object
+          properties:
+            total:
+              type: integer
+        ui:
+          type: object
+          properties:
+            host:
+              type: string
+            port:
+              type: integer
+        data_dir:
+          type: string
+    BotRecord:
+      type: object
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+          nullable: true
+        desired_running:
+          type: boolean
+        created_at:
+          type: string
+    BotStatus:
+      type: object
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+          nullable: true
+        desired_running:
+          type: boolean
+        token_masked:
+          type: string
+        reachable:
+          type: boolean
+          nullable: true
+    AddBotBody:
+      type: object
+      required: [name, token]
+      properties:
+        name:
+          type: string
+        token:
+          type: string
+          format: password
+    AccountRecord:
+      type: object
+      properties:
+        key:
+          type: string
+        phone:
+          type: string
+        account_id:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+    AccountView:
+      type: object
+      properties:
+        key:
+          type: string
+        phone:
+          type: string
+        status:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        data_dir:
+          type: string
+    LoginBody:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          example: "+79851234567"
+        code:
+          type: string
+        password:
+          type: string
+          format: password
+        first_name:
+          type: string
+    LoginResult:
+      type: object
+      properties:
+        key:
+          type: string
+        phase:
+          type: string
+          enum:
+            - PHONE_REQUIRED
+            - CODE_REQUIRED
+            - PASSWORD_REQUIRED
+            - REGISTRATION_REQUIRED
+            - AUTHORIZED
+            - ERROR
+        message:
+          type: string
+        account:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/AccountView"
+    BotCallBody:
+      type: object
+      required: [method]
+      properties:
+        method:
+          type: string
+          example: getMe
+        params:
+          type: object
+          additionalProperties: true
+    BotResult:
+      type: object
+      properties:
+        result: {}
+    BotSendMessageBody:
+      type: object
+      required: [chat_id, text]
+      additionalProperties: true
+      properties:
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        text:
+          type: string
+        parse_mode:
+          type: string
+        reply_to_message_id:
+          type: integer
+        reply_markup: {}
+        disable_notification:
+          type: boolean
+        disable_web_page_preview:
+          type: boolean
+    BotDeleteMessageBody:
+      type: object
+      required: [chat_id, message_id]
+      properties:
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        message_id:
+          type: integer
+    BotForwardCopyBody:
+      type: object
+      required: [chat_id, from_chat_id, message_id]
+      properties:
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        from_chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        message_id:
+          type: integer
+    BotSendPhotoBody:
+      type: object
+      required: [chat_id, photo]
+      additionalProperties: true
+      properties:
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        photo:
+          type: string
+        caption:
+          type: string
+    BotSendDocumentBody:
+      type: object
+      required: [chat_id, document]
+      additionalProperties: true
+      properties:
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        document:
+          type: string
+        caption:
+          type: string
+    BotChatActionBody:
+      type: object
+      required: [chat_id, action]
+      properties:
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        action:
+          type: string
+          example: typing
+    BotSetWebhookBody:
+      type: object
+      required: [url]
+      additionalProperties: true
+      properties:
+        url:
+          type: string
+        secret_token:
+          type: string
+        allowed_updates:
+          type: array
+          items:
+            type: string
+        drop_pending_updates:
+          type: boolean
+    AccountSendBody:
+      type: object
+      required: [text]
+      properties:
+        chat:
+          type: string
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        text:
+          type: string
+    AccountEditBody:
+      type: object
+      required: [message_id, text]
+      properties:
+        chat:
+          type: string
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        message_id:
+          type: integer
+        text:
+          type: string
+    AccountDeleteBody:
+      type: object
+      required: [message_ids]
+      properties:
+        chat:
+          type: string
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        message_ids:
+          type: array
+          items:
+            type: integer
+    AccountForwardBody:
+      type: object
+      required: [message_ids]
+      properties:
+        from_chat:
+          type: string
+        from_chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        to_chat:
+          type: string
+        to_chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        message_ids:
+          type: array
+          items:
+            type: integer
+    AccountMediaBody:
+      type: object
+      required: [path]
+      properties:
+        chat:
+          type: string
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+        path:
+          type: string
+        caption:
+          type: string
+    AccountSearchBody:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+        limit:
+          type: integer
+    AccountChatRef:
+      type: object
+      properties:
+        chat:
+          type: string
+        chat_id:
+          oneOf:
+            - type: integer
+            - type: string
+    MessageIdResult:
+      type: object
+      properties:
+        message_id:
+          type: integer
+    TelegramChat:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        chat_type:
+          type: string
+        username:
+          type: string
+          nullable: true
+    TelegramMessage:
+      type: object
+      properties:
+        chat_id:
+          type: integer
+        message_id:
+          type: integer
+        sender_id:
+          type: integer
+          nullable: true
+        text:
+          type: string
+          nullable: true
+        content_kind:
+          type: string
+        timestamp:
+          type: string
+    TelegramAccountProfile:
+      type: object
+      properties:
+        phone_masked:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        display_name:
+          type: string
+          nullable: true
+        telegram_user_id:
+          type: integer
+          nullable: true
+    DownloadedFile:
+      type: object
+      properties:
+        file_id:
+          type: integer
+        local_path:
+          type: string
+        size:
+          type: integer
+

@@ -21,10 +21,22 @@
     th, td { text-align:left; padding:.5rem .35rem; border-bottom:1px solid var(--line); }
     th { color:var(--muted); font-weight:600; font-size:.85rem; }
     button, .btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:.45rem .8rem; cursor:pointer; }
+    button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); }
+    button:disabled { opacity:.55; cursor:not-allowed; }
     input { width:100%; padding:.5rem .65rem; border:1px solid var(--line); border-radius:8px; margin:.25rem 0 .5rem; }
     form { display:grid; gap:.35rem; }
     .row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
     .err { color:#b42318; }
+    .ok { color:#067647; }
+    .login-box { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
+    .login-step { display:none; }
+    .login-step.active { display:grid; gap:.35rem; }
+    .login-step h3 { margin:0; font-size:.95rem; }
+    .login-step .hint { color:var(--muted); font-size:.9rem; margin:0 0 .25rem; }
+    .steps { display:flex; gap:.35rem; margin:0 0 .75rem; flex-wrap:wrap; }
+    .steps span { font-size:.75rem; padding:.2rem .55rem; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+    .steps span.on { border-color:var(--acc); color:var(--acc); background:#e8f2fc; }
+    .steps span.done { border-color:#067647; color:#067647; }
   </style>
 </head>
 <body>
@@ -37,33 +49,225 @@
     <section class="card">
       <h2>Bots</h2>
       <div id="bots" class="muted">Loading…</div>
-      <form id="add-bot" style="margin-top:1rem">
-        <strong>Add bot</strong>
-        <input name="name" placeholder="name" required />
-        <input name="token" placeholder="bot token" type="password" required autocomplete="off" />
-        <button type="submit">Add</button>
-      </form>
+      <div class="login-box" id="add-bot-box">
+        <div id="add-bot-idle" class="login-step active">
+          <button type="button" id="add-bot-start">Add bot</button>
+        </div>
+        <div id="add-bot-form-wrap" class="login-step">
+          <h3>Add bot</h3>
+          <p class="hint">Name is local; token is stored under ~/.gram/bots/&lt;name&gt;/.</p>
+          <form id="add-bot">
+            <input name="name" placeholder="name" required />
+            <input name="token" placeholder="bot token" type="password" required autocomplete="off" />
+            <div class="row">
+              <button type="submit">Save bot</button>
+              <button type="button" class="ghost" id="add-bot-cancel">Cancel</button>
+            </div>
+          </form>
+          <div id="add-bot-msg" class="muted" style="margin-top:.35rem"></div>
+        </div>
+      </div>
     </section>
     <section class="card" id="accounts-section" hidden>
       <h2>Accounts</h2>
       <div id="accounts" class="muted">Loading…</div>
-      <form id="login" style="margin-top:1rem">
-        <strong>Login account</strong>
-        <input name="phone" placeholder="+7985…" required />
-        <input name="code" placeholder="code (if asked)" autocomplete="off" />
-        <input name="password" placeholder="2FA password (if asked)" type="password" autocomplete="off" />
-        <button type="submit">Continue login</button>
-        <div id="login-msg" class="muted"></div>
-      </form>
+      <div class="login-box" id="login-box">
+        <div id="login-idle" class="login-step active">
+          <button type="button" id="login-start">Login account</button>
+        </div>
+        <div id="login-phone" class="login-step">
+          <div class="steps" data-step="phone"><span class="on">1. Phone</span><span>2. Code</span><span>3. 2FA</span></div>
+          <h3>Phone number</h3>
+          <p class="hint">Enter the phone in international format.</p>
+          <form id="form-phone">
+            <input name="phone" type="tel" placeholder="+7985…" required autocomplete="tel" />
+            <div class="row">
+              <button type="submit">Send code</button>
+              <button type="button" class="ghost" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="login-code" class="login-step">
+          <div class="steps" data-step="code"><span class="done">1. Phone</span><span class="on">2. Code</span><span>3. 2FA</span></div>
+          <h3>Verification code</h3>
+          <p class="hint">Code sent to <strong id="login-phone-label"></strong></p>
+          <form id="form-code">
+            <input name="code" inputmode="numeric" placeholder="12345" required autocomplete="one-time-code" />
+            <div class="row">
+              <button type="submit">Confirm code</button>
+              <button type="button" class="ghost" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="login-password" class="login-step">
+          <div class="steps" data-step="password"><span class="done">1. Phone</span><span class="done">2. Code</span><span class="on">3. 2FA</span></div>
+          <h3>Two-factor password</h3>
+          <p class="hint">This account has 2FA enabled.</p>
+          <form id="form-password">
+            <input name="password" type="password" placeholder="2FA password" required autocomplete="current-password" />
+            <div class="row">
+              <button type="submit">Confirm 2FA</button>
+              <button type="button" class="ghost" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="login-register" class="login-step">
+          <div class="steps"><span class="done">1. Phone</span><span class="done">2. Code</span><span class="on">Register</span></div>
+          <h3>New account</h3>
+          <p class="hint">Telegram asks for a first name to finish registration.</p>
+          <form id="form-register">
+            <input name="first_name" placeholder="First name" required autocomplete="given-name" />
+            <div class="row">
+              <button type="submit">Register</button>
+              <button type="button" class="ghost" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="login-msg" class="muted" style="margin-top:.5rem"></div>
+      </div>
     </section>
   </main>
   <script>
-    async function api(path, opts) {
-      const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || res.statusText);
-      return data;
+    const loginState = { phone: '', step: 'idle', key: '', inProgress: false };
+
+    async function api(path, opts, timeoutMs) {
+      const ctrl = new AbortController();
+      const ms = timeoutMs || 90000;
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const res = await fetch(path, Object.assign(
+          { headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal },
+          opts || {}
+        ));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || res.statusText);
+        return data;
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw new Error('Request timed out — try again');
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
     }
+
+    function loginPhoneValue() {
+      return loginState.phone || sessionStorage.getItem('gram_login_phone') || '';
+    }
+
+    function setLoginMsg(text, kind) {
+      const el = document.getElementById('login-msg');
+      if (!text) { el.textContent = ''; return; }
+      el.innerHTML = kind === 'err'
+        ? '<span class="err">'+text+'</span>'
+        : kind === 'ok'
+          ? '<span class="ok">'+text+'</span>'
+          : text;
+    }
+
+    function showLoginStep(step) {
+      loginState.step = step;
+      ['idle','phone','code','password','register'].forEach(name => {
+        const el = document.getElementById('login-' + name);
+        if (el) el.classList.toggle('active', name === step);
+      });
+      if (step === 'code') {
+        document.getElementById('login-phone-label').textContent = loginState.phone || '…';
+        const input = document.querySelector('#form-code [name=code]');
+        if (input) { input.value = ''; input.focus(); }
+      }
+      if (step === 'password') {
+        const input = document.querySelector('#form-password [name=password]');
+        if (input) { input.value = ''; input.focus(); }
+      }
+      if (step === 'register') {
+        const input = document.querySelector('#form-register [name=first_name]');
+        if (input) { input.value = ''; input.focus(); }
+      }
+      if (step === 'phone') {
+        const input = document.querySelector('#form-phone [name=phone]');
+        if (input) input.focus();
+      }
+    }
+
+    function normalizePhase(phase) {
+      const p = String(phase || '').toUpperCase().replace(/-/g, '_');
+      if (p === 'WAIT_CODE') return 'CODE_REQUIRED';
+      if (p === 'WAIT_PASSWORD') return 'PASSWORD_REQUIRED';
+      if (p === 'WAIT_PHONE_NUMBER' || p === 'WAIT_PHONE') return 'PHONE_REQUIRED';
+      if (p === 'WAIT_REGISTRATION') return 'REGISTRATION_REQUIRED';
+      if (p === 'READY') return 'AUTHORIZED';
+      return p;
+    }
+
+    function resetLogin() {
+      loginState.phone = '';
+      loginState.key = '';
+      loginState.inProgress = false;
+      sessionStorage.removeItem('gram_login_phone');
+      sessionStorage.removeItem('gram_login_key');
+      ['form-phone','form-code','form-password','form-register'].forEach(id => {
+        const f = document.getElementById(id);
+        if (f) f.reset();
+      });
+      setLoginMsg('');
+      showLoginStep('idle');
+    }
+
+    async function cancelLogin() {
+      const key = loginState.key;
+      resetLogin();
+      if (key) {
+        try { await api('/api/accounts/' + key + '/stop', { method:'POST', body:'{}' }); } catch (_) {}
+        refresh();
+      }
+    }
+
+    function applyLoginPhase(res) {
+      const phase = normalizePhase(res.phase);
+      if (res.key) {
+        loginState.key = res.key;
+        sessionStorage.setItem('gram_login_key', res.key);
+      }
+      if (phase === 'CODE_REQUIRED') {
+        loginState.inProgress = true;
+        showLoginStep('code');
+        setLoginMsg(res.message || 'Enter the code from Telegram.', '');
+        return;
+      }
+      if (phase === 'PASSWORD_REQUIRED') {
+        loginState.inProgress = true;
+        showLoginStep('password');
+        setLoginMsg(res.message || 'Enter your 2FA password.', '');
+        return;
+      }
+      if (phase === 'REGISTRATION_REQUIRED') {
+        loginState.inProgress = true;
+        showLoginStep('register');
+        setLoginMsg(res.message || 'Complete registration.', '');
+        return;
+      }
+      if (phase === 'AUTHORIZED') {
+        loginState.inProgress = false;
+        resetLogin();
+        setLoginMsg(res.message || 'Authorized', 'ok');
+        refresh();
+        return;
+      }
+      if (phase === 'PHONE_REQUIRED') {
+        loginState.inProgress = true;
+        showLoginStep('phone');
+        setLoginMsg(res.message || '', '');
+        return;
+      }
+      setLoginMsg((phase || 'Error') + ': ' + (res.message || ''), 'err');
+    }
+
+    async function postLogin(body) {
+      if (!body.phone && loginPhoneValue()) body.phone = loginPhoneValue();
+      // Code/2FA can take ~30s for TDLib + a short wait after — keep headroom.
+      return api('/api/accounts/login', { method:'POST', body: JSON.stringify(body) }, 90000);
+    }
+
     async function refresh() {
       const st = await api('/api/status');
       document.getElementById('feat').textContent = st.features.accounts ? 'bots + accounts' : 'bots only';
@@ -75,45 +279,183 @@
       const bl = document.getElementById('bots');
       if (!bots.bots.length) bl.innerHTML = '<span class="muted">No bots yet</span>';
       else bl.innerHTML = `<table><tr><th>Name</th><th>User</th><th>Running</th><th></th></tr>${
-        bots.bots.map(b => `<tr><td>${b.name}</td><td>${b.username||'—'}</td><td>${b.desired_running?'yes':'no'}</td>
-        <td class="row"><button onclick="botStart('${b.name}')">Start</button><button onclick="botStop('${b.name}')">Stop</button><button onclick="botRemove('${b.name}')">Remove</button></td></tr>`).join('')
+        bots.bots.map(b => {
+          const runBtn = b.desired_running
+            ? `<button onclick="botStop('${b.name}')">Stop</button>`
+            : `<button onclick="botStart('${b.name}')">Start</button>`;
+          return `<tr><td>${b.name}</td><td>${b.username||'—'}</td><td>${b.desired_running?'yes':'no'}</td>
+          <td class="row">${runBtn}<button class="ghost" onclick="botRemove('${b.name}')">Remove</button></td></tr>`;
+        }).join('')
       }</table>`;
       if (st.features.accounts) {
         document.getElementById('accounts-section').hidden = false;
         const acc = await api('/api/accounts');
         const al = document.getElementById('accounts');
         if (!acc.accounts.length) al.innerHTML = '<span class="muted">No accounts yet</span>';
-        else al.innerHTML = `<table><tr><th>Key</th><th>Phone</th><th>Name</th><th></th></tr>${
-          acc.accounts.map(a => `<tr><td>${a.key}</td><td>${a.phone}</td><td>${a.display_name||'—'}</td>
-          <td class="row"><button onclick="accStart('${a.key}')">Start</button><button onclick="accStop('${a.key}')">Stop</button><button onclick="accRemove('${a.key}')">Remove</button></td></tr>`).join('')
+        else al.innerHTML = `<table><tr><th>Key</th><th>Phone</th><th>Name</th><th>Running</th><th></th></tr>${
+          acc.accounts.map(a => {
+            const runBtn = a.running
+              ? `<button onclick="accStop('${a.key}')">Stop</button>`
+              : `<button onclick="accStart('${a.key}')">Start</button>`;
+            const openBtn = a.running
+              ? `<a class="btn" href="/accounts/${a.key}" style="text-decoration:none;display:inline-block">Open</a>`
+              : '';
+            return `<tr><td>${a.key}</td><td>${a.phone}</td><td>${a.display_name||'—'}</td><td>${a.running?'yes':'no'}</td>
+            <td class="row">${runBtn}${openBtn}<button class="ghost" onclick="accRemove('${a.key}')">Remove</button></td></tr>`;
+          }).join('')
         }</table>`;
       }
     }
     async function botStart(n){ await api('/api/bots/'+n+'/start',{method:'POST',body:'{}'}); refresh(); }
     async function botStop(n){ await api('/api/bots/'+n+'/stop',{method:'POST',body:'{}'}); refresh(); }
     async function botRemove(n){ await api('/api/bots/'+n,{method:'DELETE'}); refresh(); }
-    async function accStart(n){ await api('/api/accounts/'+n+'/start',{method:'POST',body:'{}'}); refresh(); }
+    async function accStart(n){
+      const res = await api('/api/accounts/'+n+'/start',{method:'POST',body:'{}'});
+      const urls = res.session_urls || {};
+      const lines = ['Account started.'];
+      if (urls.local) lines.push('Local: ' + urls.local);
+      if (urls.lan) lines.push('LAN: ' + urls.lan + (urls.lan_reachable ? '' : ' (need --host 0.0.0.0)'));
+      const msg = lines.join('\n');
+      if (urls.local && confirm(msg + '\n\nOpen session page?')) {
+        location.href = res.session_path || ('/accounts/' + n);
+        return;
+      }
+      alert(msg);
+      refresh();
+    }
     async function accStop(n){ await api('/api/accounts/'+n+'/stop',{method:'POST',body:'{}'}); refresh(); }
     async function accRemove(n){ await api('/api/accounts/'+n,{method:'DELETE'}); refresh(); }
+
+    document.getElementById('add-bot-start').onclick = () => {
+      document.getElementById('add-bot-idle').classList.remove('active');
+      document.getElementById('add-bot-form-wrap').classList.add('active');
+      document.getElementById('add-bot-msg').textContent = '';
+      const input = document.querySelector('#add-bot [name=name]');
+      if (input) input.focus();
+    };
+    document.getElementById('add-bot-cancel').onclick = () => {
+      document.getElementById('add-bot').reset();
+      document.getElementById('add-bot-msg').textContent = '';
+      document.getElementById('add-bot-form-wrap').classList.remove('active');
+      document.getElementById('add-bot-idle').classList.add('active');
+    };
     document.getElementById('add-bot').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      await api('/api/bots', { method:'POST', body: JSON.stringify({ name: fd.get('name'), token: fd.get('token') }) });
-      e.target.reset(); refresh();
-    };
-    document.getElementById('login').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const body = { phone: fd.get('phone'), code: fd.get('code')||null, password: fd.get('password')||null };
-      if (!body.code) delete body.code; if (!body.password) delete body.password;
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      document.getElementById('add-bot-msg').textContent = 'Saving…';
       try {
-        const res = await api('/api/accounts/login', { method:'POST', body: JSON.stringify(body) });
-        document.getElementById('login-msg').textContent = res.phase + ': ' + res.message;
+        await api('/api/bots', { method:'POST', body: JSON.stringify({ name: fd.get('name'), token: fd.get('token') }) });
+        e.target.reset();
+        document.getElementById('add-bot-form-wrap').classList.remove('active');
+        document.getElementById('add-bot-idle').classList.add('active');
+        document.getElementById('add-bot-msg').textContent = '';
         refresh();
       } catch (err) {
-        document.getElementById('login-msg').innerHTML = '<span class="err">'+err.message+'</span>';
+        document.getElementById('add-bot-msg').innerHTML = '<span class="err">'+err.message+'</span>';
+      } finally {
+        btn.disabled = false;
       }
     };
+
+    document.getElementById('login-start').onclick = () => {
+      setLoginMsg('');
+      loginState.inProgress = true;
+      showLoginStep('phone');
+    };
+
+    document.querySelectorAll('[data-cancel]').forEach(btn => {
+      btn.onclick = () => { cancelLogin(); };
+    });
+
+    document.getElementById('form-phone').onsubmit = async (e) => {
+      e.preventDefault();
+      const phone = new FormData(e.target).get('phone').toString().trim();
+      loginState.phone = phone;
+      sessionStorage.setItem('gram_login_phone', phone);
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      setLoginMsg('Sending code…');
+      try {
+        const res = await postLogin({ phone });
+        applyLoginPhase(res);
+      } catch (err) {
+        setLoginMsg(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById('form-code').onsubmit = async (e) => {
+      e.preventDefault();
+      const code = new FormData(e.target).get('code').toString().trim();
+      const phone = loginPhoneValue();
+      if (!phone) {
+        setLoginMsg('Phone missing — start login again', 'err');
+        showLoginStep('phone');
+        return;
+      }
+      loginState.phone = phone;
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      setLoginMsg('Checking code…');
+      try {
+        const res = await postLogin({ phone, code });
+        applyLoginPhase(res);
+      } catch (err) {
+        setLoginMsg(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById('form-password').onsubmit = async (e) => {
+      e.preventDefault();
+      const password = new FormData(e.target).get('password').toString();
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      setLoginMsg('Checking 2FA…');
+      try {
+        const res = await postLogin({ phone: loginState.phone, password });
+        applyLoginPhase(res);
+      } catch (err) {
+        setLoginMsg(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById('form-register').onsubmit = async (e) => {
+      e.preventDefault();
+      const first_name = new FormData(e.target).get('first_name').toString().trim();
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true;
+      setLoginMsg('Registering…');
+      try {
+        const res = await postLogin({ phone: loginState.phone, first_name });
+        applyLoginPhase(res);
+      } catch (err) {
+        setLoginMsg(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    (function restoreLoginDraft() {
+      const phone = sessionStorage.getItem('gram_login_phone');
+      const key = sessionStorage.getItem('gram_login_key');
+      if (phone) {
+        loginState.phone = phone;
+        loginState.key = key || '';
+        loginState.inProgress = true;
+        const input = document.querySelector('#form-phone [name=phone]');
+        if (input) input.value = phone;
+        showLoginStep('code');
+        setLoginMsg('Continue login — enter the code from Telegram.', '');
+      }
+    })();
+
     refresh().catch(e => alert(e.message));
   </script>
 </body>

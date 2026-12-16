@@ -2,8 +2,8 @@
 //!
 //! Run with: cargo run --example middleware -- <BOT_TOKEN>
 
-use std::env;
 use gram_api::prelude::*;
+use std::env;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

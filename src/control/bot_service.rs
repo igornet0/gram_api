@@ -4,6 +4,7 @@ use std::fs;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::bot::Bot;
 use crate::core::ApiClient;
@@ -158,6 +159,118 @@ impl BotService {
     pub fn open_bot(&self, name: &str) -> Result<Bot, ControlError> {
         let token = self.load_token(name)?;
         Ok(Bot::new().token(token))
+    }
+
+    /// Proxy any Bot API method (`getMe`, `sendMessage`, stickers, webhooks, …).
+    pub async fn call(
+        &self,
+        name: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, ControlError> {
+        Ok(self.open_bot(name)?.call(method, params).await?)
+    }
+
+    pub async fn get_me(&self, name: &str) -> Result<Value, ControlError> {
+        let user = self.open_bot(name)?.get_me().await?;
+        Ok(serde_json::to_value(user).map_err(|e| ControlError::Config(e.to_string()))?)
+    }
+
+    pub async fn send_message(&self, name: &str, params: Value) -> Result<Value, ControlError> {
+        let msg = self.open_bot(name)?.send_message_params(params).await?;
+        Ok(serde_json::to_value(msg).map_err(|e| ControlError::Config(e.to_string()))?)
+    }
+
+    pub async fn edit_message_text(
+        &self,
+        name: &str,
+        params: Value,
+    ) -> Result<Value, ControlError> {
+        Ok(self.open_bot(name)?.edit_message_text(params).await?)
+    }
+
+    pub async fn delete_message(
+        &self,
+        name: &str,
+        chat_id: Value,
+        message_id: i64,
+    ) -> Result<bool, ControlError> {
+        Ok(self
+            .open_bot(name)?
+            .delete_message(chat_id, message_id)
+            .await?)
+    }
+
+    pub async fn forward_message(
+        &self,
+        name: &str,
+        chat_id: Value,
+        from_chat_id: Value,
+        message_id: i64,
+    ) -> Result<Value, ControlError> {
+        let msg = self
+            .open_bot(name)?
+            .forward_message(chat_id, from_chat_id, message_id)
+            .await?;
+        Ok(serde_json::to_value(msg).map_err(|e| ControlError::Config(e.to_string()))?)
+    }
+
+    pub async fn copy_message(
+        &self,
+        name: &str,
+        chat_id: Value,
+        from_chat_id: Value,
+        message_id: i64,
+    ) -> Result<Value, ControlError> {
+        let id = self
+            .open_bot(name)?
+            .copy_message(chat_id, from_chat_id, message_id)
+            .await?;
+        Ok(serde_json::to_value(id).map_err(|e| ControlError::Config(e.to_string()))?)
+    }
+
+    pub async fn send_photo(&self, name: &str, params: Value) -> Result<Value, ControlError> {
+        Ok(self.open_bot(name)?.send_photo_params(params).await?)
+    }
+
+    pub async fn send_document(&self, name: &str, params: Value) -> Result<Value, ControlError> {
+        Ok(self.open_bot(name)?.send_document_params(params).await?)
+    }
+
+    pub async fn send_chat_action(
+        &self,
+        name: &str,
+        chat_id: Value,
+        action: &str,
+    ) -> Result<bool, ControlError> {
+        Ok(self
+            .open_bot(name)?
+            .send_chat_action(chat_id, action)
+            .await?)
+    }
+
+    pub async fn get_chat(&self, name: &str, chat_id: Value) -> Result<Value, ControlError> {
+        let chat = self.open_bot(name)?.get_chat(chat_id).await?;
+        Ok(serde_json::to_value(chat).map_err(|e| ControlError::Config(e.to_string()))?)
+    }
+
+    pub async fn set_webhook(&self, name: &str, params: Value) -> Result<bool, ControlError> {
+        Ok(self.open_bot(name)?.set_webhook(params).await?)
+    }
+
+    pub async fn delete_webhook(
+        &self,
+        name: &str,
+        drop_pending_updates: Option<bool>,
+    ) -> Result<bool, ControlError> {
+        Ok(self
+            .open_bot(name)?
+            .delete_webhook(drop_pending_updates)
+            .await?)
+    }
+
+    pub async fn get_webhook_info(&self, name: &str) -> Result<Value, ControlError> {
+        Ok(self.open_bot(name)?.get_webhook_info().await?)
     }
 
     async fn probe(&self, token: &str) -> Result<Option<String>, ControlError> {

@@ -14,7 +14,15 @@ pub struct Message {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to_message: Option<Box<Message>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_markup: Option<super::keyboard::InlineKeyboardMarkup>,
+}
+
+/// Result of `copyMessage` (`message_id` of the new message).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageId {
+    pub message_id: i64,
 }

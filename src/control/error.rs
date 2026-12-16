@@ -46,6 +46,12 @@ impl From<crate::core::TelegramError> for ControlError {
     }
 }
 
+impl From<serde_json::Error> for ControlError {
+    fn from(value: serde_json::Error) -> Self {
+        Self::Invalid(value.to_string())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum ExitCode {
