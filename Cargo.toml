@@ -37,7 +37,7 @@ tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 thiserror = "1.0"
 anyhow = "1.0"
-tglib = { path = "../tglib/crates/tglib", optional = true }
+tglib = { git = "https://github.com/igornet0/tglib.git", optional=true, branch = "main"}
 regex = "1.10"
 axum = { version = "0.7", optional = true, features = ["json"] }
 redis = { version = "0.27", optional = true }

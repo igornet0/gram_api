@@ -1543,6 +1543,7 @@ dependencies = [
 [[package]]
 name = "tglib"
 version = "0.1.1"
+source = "git+https://github.com/igornet0/tglib.git?branch=main#8a5a5cf96bade31bf41580e80f3a588cf0c0d8fa"
 dependencies = [
  "tglib-client",
  "tglib-core",
@@ -1552,6 +1553,7 @@ dependencies = [
 [[package]]
 name = "tglib-client"
 version = "0.1.1"
+source = "git+https://github.com/igornet0/tglib.git?branch=main#8a5a5cf96bade31bf41580e80f3a588cf0c0d8fa"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1569,6 +1571,7 @@ dependencies = [
 [[package]]
 name = "tglib-core"
 version = "0.1.1"
+source = "git+https://github.com/igornet0/tglib.git?branch=main#8a5a5cf96bade31bf41580e80f3a588cf0c0d8fa"
 dependencies = [
  "chrono",
  "serde",
@@ -1580,6 +1583,7 @@ dependencies = [
 [[package]]
 name = "tglib-tdlib"
 version = "0.1.1"
+source = "git+https://github.com/igornet0/tglib.git?branch=main#8a5a5cf96bade31bf41580e80f3a588cf0c0d8fa"
 dependencies = [
  "async-trait",
  "chrono",
